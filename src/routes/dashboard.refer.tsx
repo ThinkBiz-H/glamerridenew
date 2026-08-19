@@ -1,0 +1,117 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Copy, Gift, Loader2, Share2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useApp } from "@/store/app-store";
+import * as referApi from "@/api/refer";
+import { resolveUserId } from "@/api/client";
+
+export const Route = createFileRoute("/dashboard/refer")({
+  head: () => ({
+    meta: [
+      { title: "Refer & Earn | GlamRide" },
+      {
+        name: "description",
+        content: "Share your GlamRide code with friends and earn wallet credit when they book.",
+      },
+      { property: "og:title", content: "Refer & Earn | GlamRide" },
+      { property: "og:description", content: "Share your code and earn wallet credit." },
+    ],
+  }),
+  component: ReferPage,
+});
+
+function ReferPage() {
+  const { user } = useApp();
+  const uid = resolveUserId(user);
+  const { data, isLoading } = useQuery({
+    queryKey: ["refer-data", uid],
+    queryFn: () => referApi.getReferData(uid),
+    enabled: Boolean(uid),
+  });
+
+  const code = data?.data.code || user?.refercode || "";
+  const shareText = code
+    ? `Use my GlamRide code ${code} to get a discount on at-home beauty services!`
+    : "";
+
+  const share = async () => {
+    if (!code) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "GlamRide", text: shareText });
+      } catch {
+        /* user cancelled — no-op */
+      }
+    } else {
+      await copy();
+    }
+  };
+
+  const copy = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("Code copied");
+    } catch {
+      toast.error("Couldn't copy — please copy it manually");
+    }
+  };
+
+  return (
+    <div>
+      <h1 className="text-3xl font-semibold">Refer & earn</h1>
+      <p className="mt-2 text-muted-foreground">
+        Share your code — you and your friend both earn wallet credit on their first booking.
+      </p>
+
+      <div className="mt-6 rounded-3xl bg-gradient-brand p-8 text-primary-foreground shadow-lift">
+        <p className="flex items-center gap-2 text-sm text-primary-foreground/85">
+          <Gift className="size-4" /> Your referral code
+        </p>
+        {isLoading ? (
+          <div className="mt-3">
+            <Loader2 className="size-7 animate-spin" />
+          </div>
+        ) : code ? (
+          <p className="mt-2 font-display text-4xl font-semibold tracking-widest">{code}</p>
+        ) : (
+          <p className="mt-2 text-primary-foreground/85">
+            Your code will appear here once available.
+          </p>
+        )}
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button variant="secondary" className="rounded-full" onClick={share} disabled={!code}>
+            <Share2 className="size-4" /> Share
+          </Button>
+          <Button
+            variant="outline"
+            className="rounded-full border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+            onClick={copy}
+            disabled={!code}
+          >
+            <Copy className="size-4" /> Copy code
+          </Button>
+        </div>
+      </div>
+
+      {!isLoading && (data?.data.total_referred || data?.data.total_earned) && (
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          {data?.data.total_referred && (
+            <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
+              <p className="text-sm text-muted-foreground">Friends referred</p>
+              <p className="mt-2 text-2xl font-semibold">{data.data.total_referred}</p>
+            </div>
+          )}
+          {data?.data.total_earned && (
+            <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
+              <p className="text-sm text-muted-foreground">Total earned</p>
+              <p className="mt-2 text-2xl font-semibold">₹{data.data.total_earned}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
